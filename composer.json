@@ -6,7 +6,7 @@
     "keywords" : ["silverstripe","shop","shopping cart","ecommerce","discount","coupons"],
     "require" : {
         "php": "^8.3",
-        "silvershop/core": "^6",
+        "silvershop/core": "^6.2",
         "silverstripe/cms": "^6",
         "php-http/guzzle7-adapter": "^1"
     },

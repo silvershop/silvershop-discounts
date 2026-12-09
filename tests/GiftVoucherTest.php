@@ -7,6 +7,7 @@ use SilverShop\Discounts\Page\GiftVoucherProductController;
 use SilverShop\Discounts\Model\GiftVoucherOrderItem;
 use SilverShop\Discounts\Model\OrderCoupon;
 use SilverStripe\Dev\SapphireTest;
+use SilverStripe\Model\ArrayData;
 
 class GiftVoucherTest extends SapphireTest
 {
@@ -83,5 +84,17 @@ class GiftVoucherTest extends SapphireTest
 
         $this->assertEqualsWithDelta(15.00, $coupon->Amount, PHP_FLOAT_EPSILON);
         $this->assertSame('Amount', $coupon->Type, "Coupon type is 'Amount'");
+    }
+
+    public function testVoucherEmailUsesTheSharedShopEmailShell(): void
+    {
+        $coupon = OrderCoupon::create(['Code' => 'GIFT-2026', 'Type' => 'Amount', 'Amount' => 25]);
+
+        $html = (string) ArrayData::create(['Coupon' => $coupon])
+            ->renderWith('SilverShop\\Discounts\\Email\\GiftVoucherEmail');
+
+        $this->assertStringContainsString('class="silvershop-email silvershop-email--gift-voucher"', $html);
+        $this->assertStringContainsString('silvershop-email__footer', $html);
+        $this->assertStringContainsString('GIFT-2026', $html);
     }
 }
