@@ -34,7 +34,7 @@ apply automatically, or be locked behind a coupon code the customer enters.
 ## Requirements
 
 * PHP 8.3+
-* [silvershop/core](https://github.com/silvershop/silvershop-core) ^6
+* [silvershop/core](https://github.com/silvershop/silvershop-core) ^6.2
 * SilverStripe CMS ^6
 
 ## Installation
