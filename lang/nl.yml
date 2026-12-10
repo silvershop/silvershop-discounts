@@ -99,6 +99,7 @@ nl:
   'GiftVoucherProduct':
     Amount: 'Bedrag'
     MinimumAmountError: 'De waarde van de cadeaubon moet minimaal {MinimumAmount} zijn'
+    UnclearAmountError: 'Schrijf het bedrag zo: {example}'
   'Order':
     GIFTVOUCHERSUBJECT: 'Cadeaubon'
   'OrderCoupon':

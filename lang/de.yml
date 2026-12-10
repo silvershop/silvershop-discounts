@@ -99,6 +99,7 @@ de:
   'GiftVoucherProduct':
     Amount: 'Betrag'
     MinimumAmountError: 'Der Gutscheinwert muss mindestens {MinimumAmount} betragen'
+    UnclearAmountError: 'Bitte den Betrag so schreiben: {example}'
   'Order':
     GIFTVOUCHERSUBJECT: 'Geschenkgutschein'
   'OrderCoupon':

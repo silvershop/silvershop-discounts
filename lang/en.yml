@@ -105,6 +105,7 @@ en:
   'GiftVoucherProduct':
     Amount: 'Amount'
     MinimumAmountError: 'Gift value must be at least {MinimumAmount}'
+    UnclearAmountError: 'Please write the amount like this: {example}'
   'Order':
     GIFTVOUCHERSUBJECT: 'Gift voucher'
   'OrderCoupon':

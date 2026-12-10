@@ -99,6 +99,7 @@ es:
   'GiftVoucherProduct':
     Amount: 'Importe'
     MinimumAmountError: 'El valor de la tarjeta regalo debe ser de al menos {MinimumAmount}'
+    UnclearAmountError: 'Escribe el importe así: {example}'
   'Order':
     GIFTVOUCHERSUBJECT: 'Tarjeta regalo'
   'OrderCoupon':
