@@ -99,6 +99,7 @@ it:
   'GiftVoucherProduct':
     Amount: 'Importo'
     MinimumAmountError: 'Il valore del buono regalo deve essere almeno {MinimumAmount}'
+    UnclearAmountError: 'Scrivi l''importo così: {example}'
   'Order':
     GIFTVOUCHERSUBJECT: 'Buono regalo'
   'OrderCoupon':

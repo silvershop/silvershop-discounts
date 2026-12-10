@@ -2,6 +2,7 @@
 
 namespace SilverShop\Discounts\Form;
 
+use SilverShop\ORM\FieldType\ShopCurrency;
 use SilverStripe\Forms\Validation\RequiredFieldsValidator;
 
 class GiftVoucherFormValidator extends RequiredFieldsValidator
@@ -16,6 +17,19 @@ class GiftVoucherFormValidator extends RequiredFieldsValidator
 
             if ($controller->VariableAmount) {
                 $giftvalue = $data['UnitPrice'];
+                $field = $this->form->Fields()->dataFieldByName('UnitPrice');
+
+                if ($field instanceof GiftVoucherAmountField && $field->getAmount() === null) {
+                    $this->validationError(
+                        'UnitPrice',
+                        _t(
+                            'GiftVoucherProduct.UnclearAmountError',
+                            'Please write the amount like this: {example}',
+                            ['example' => number_format(1250.5, 2, ShopCurrency::config()->get('decimal_delimiter'), '')]
+                        )
+                    );
+                    return false;
+                }
 
                 if ($controller->MinimumAmount > 0 && $giftvalue < $controller->MinimumAmount) {
                     $this->validationError(

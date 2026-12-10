@@ -99,6 +99,7 @@ fr:
   'GiftVoucherProduct':
     Amount: 'Montant'
     MinimumAmountError: 'La valeur du chèque-cadeau doit être d''au moins {MinimumAmount}'
+    UnclearAmountError: 'Veuillez écrire le montant ainsi : {example}'
   'Order':
     GIFTVOUCHERSUBJECT: 'Chèque-cadeau'
   'OrderCoupon':
