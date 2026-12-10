@@ -8,6 +8,7 @@ use SilverStripe\Core\Validation\ValidationException;
 use SilverShop\Model\Product\OrderItem;
 use SilverStripe\Control\Email\Email;
 use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
+use Symfony\Component\Mime\Exception\RfcComplianceException;
 
 /**
  * @property ?string $GiftedTo
@@ -107,39 +108,39 @@ class GiftVoucherOrderItem extends OrderItem
     }
 
     /*
-     * Send the voucher to the appropriate email
+     * Send the voucher to the appropriate email, from admin_email (the default of Email).
+     *
+     * Runs while the order becomes paid, so an address that isn't valid or a mail server that doesn't answer is logged
+     * and doesn't stop the payment.
      */
     public function sendVoucher(OrderCoupon $orderCoupon): bool
     {
-        $adminEmail = Email::config()->get('admin_email');
-        $from = is_string($adminEmail) ? $adminEmail : '';
-        $to = $this->Order()->exists() ? $this->Order()->getLatestEmail() : '';
-        $subject = _t('Order.GIFTVOUCHERSUBJECT', 'Gift voucher');
-        $email = Email::create();
-        $email->setFrom($from);
-        $email->setTo($to);
-        $email->setSubject($subject);
-        $email->setHTMLTemplate('SilverShop\\Discounts\\Email\\GiftVoucherEmail');
-        $email->setPlainTemplate('SilverShop\\Discounts\\Email\\GiftVoucherEmailPlain');
-        $email->setData(
-            [
-                'Coupon' => $orderCoupon
-            ]
-        );
-
-        $this->extend('updateVoucherMail', $email, $orderCoupon);
-        if (!$email instanceof Email) {
-            return false;
-        }
+        $to = $this->Order()->exists() ? (string) $this->Order()->getLatestEmail() : '';
 
         try {
+            $email = Email::create();
+            $email->setTo($to);
+            $email->setSubject(_t('Order.GIFTVOUCHERSUBJECT', 'Gift voucher'));
+            $email->setHTMLTemplate('SilverShop\\Discounts\\Email\\GiftVoucherEmail');
+            $email->setPlainTemplate('SilverShop\\Discounts\\Email\\GiftVoucherEmailPlain');
+            $email->setData(
+                [
+                    'Coupon' => $orderCoupon
+                ]
+            );
+
+            $this->extend('updateVoucherMail', $email, $orderCoupon);
+            if (!$email instanceof Email) {
+                return false;
+            }
+
             $email->send();
-        } catch (TransportExceptionInterface $transportException) {
+        } catch (TransportExceptionInterface | RfcComplianceException $exception) {
             $this->logger->error(sprintf(
                 'GiftVoucherOrderItem.sendVoucher: error sending email in %s line %s: %s',
                 __FILE__,
                 __LINE__,
-                $transportException->getMessage()
+                $exception->getMessage()
             ));
 
             return false;
@@ -147,7 +148,6 @@ class GiftVoucherOrderItem extends OrderItem
 
         return true;
     }
-
 
     public function setLogger(LoggerInterface $logger): static
     {
