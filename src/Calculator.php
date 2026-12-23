@@ -16,6 +16,10 @@ use SilverStripe\Core\Injector\Injectable;
 use SilverStripe\Core\Injector\Injector;
 use SilverShop\Model\Order;
 use SilverStripe\ORM\DataList;
+use SilverStripe\ORM\ManyManyList;
+use SilverStripe\ORM\Queries\SQLDelete;
+use SilverStripe\ORM\Queries\SQLSelect;
+use SilverStripe\ORM\Queries\SQLUpdate;
 
 class Calculator
 {
@@ -27,6 +31,14 @@ class Calculator
     protected ArrayList $discounts;
 
     protected OrderDiscountModifier $modifier;
+
+    /**
+     * Cart and shipping discounts worked out so far, by discount ID. They are linked to the modifier
+     * at the end of the calculation.
+     *
+     * @var array<int, array{DiscountAmount: int|float, DiscountCodeID: int}>
+     */
+    protected array $modifierLinks = [];
 
     /**
      * Applied coupon codes (uppercase, normalised), used to attribute a redemption to the specific
@@ -83,8 +95,7 @@ class Calculator
 
         $total = 0;
 
-        // clear any existing linked discounts
-        $this->modifier->Discounts()->removeAll();
+        $this->modifierLinks = [];
 
         // work out all item-level discounts, and load into infoitems
         $infoitems = $this->createPriceInfoList($this->order->Items());
@@ -112,20 +123,22 @@ class Calculator
                 $infoitem->getOriginalTotal()
             );
 
-            // remove any existing linked discounts
-            $infoitem->getItem()->Discounts()->removeAll();
+            $links = [];
 
             foreach ($adjustments as $adjustment) {
+                $discount = $adjustment->getAdjuster();
                 $amount = $adjustment->getValue();
                 $total += $amount;
 
-                $infoitem->getItem()->Discounts()->add(
-                    $adjustment->getAdjuster(),
-                    ['DiscountAmount' => $amount, 'DiscountCodeID' => $this->discountCodeID($adjustment->getAdjuster())]
-                );
+                $links[(int) $discount->ID] = [
+                    'DiscountAmount' => $amount,
+                    'DiscountCodeID' => $this->discountCodeID($discount)
+                ];
 
-                $this->logDiscountAmount('Item', $amount, $adjustment->getAdjuster());
+                $this->logDiscountAmount('Item', $amount, $discount);
             }
+
+            $this->saveLinkedDiscounts($infoitem->getItem()->Discounts(), $links);
         }
 
         $cartremainder = $this->order->SubTotal() - $total;
@@ -173,10 +186,10 @@ class Calculator
             $amount = $adjustment->getValue();
             $total += $amount;
 
-            $this->modifier->Discounts()->add(
-                $discount,
-                ['DiscountAmount' => $amount, 'DiscountCodeID' => $this->discountCodeID($discount)]
-            );
+            $this->modifierLinks[(int) $discount->ID] = [
+                'DiscountAmount' => $amount,
+                'DiscountCodeID' => $this->discountCodeID($discount)
+            ];
 
             $this->logDiscountAmount('Cart', $amount, $discount);
         }
@@ -220,16 +233,78 @@ class Calculator
                 $amount = $adjustment->getValue();
                 $total += $amount;
 
-                $this->modifier->Discounts()->add(
-                    $discount,
-                    ['DiscountAmount' => $amount]
-                );
+                $this->modifierLinks[(int) $discount->ID] = [
+                    'DiscountAmount' => $amount,
+                    'DiscountCodeID' => $this->modifierLinks[(int) $discount->ID]['DiscountCodeID'] ?? 0
+                ];
 
                 $this->logDiscountAmount('Shipping', $amount, $discount);
             }
         }
 
+        $this->saveLinkedDiscounts($this->modifier->Discounts(), $this->modifierLinks);
+
         return $total;
+    }
+
+    /**
+     * Make the discounts linked to an order item or modifier match the given ones, writing only what
+     * is different.
+     *
+     * Removing all links and adding them again makes two carts that are calculated at the same moment
+     * deadlock: on MySQL, deleting links that don't exist locks the place in the index where the other
+     * cart has to insert its own. Existing links are changed and removed by their own ID for the same
+     * reason: that locks the one row, and nothing around it.
+     *
+     * @param ManyManyList<covariant Discount> $list
+     * @param array<int, array{DiscountAmount: int|float, DiscountCodeID: int}> $links by discount ID
+     */
+    protected function saveLinkedDiscounts(ManyManyList $list, array $links): void
+    {
+        $table = sprintf('"%s"', $list->getJoinTable());
+        $existing = SQLSelect::create('*', $table)
+            ->addWhere([sprintf('%s."%s"', $table, $list->getForeignKey()) => $list->getForeignID()])
+            ->setOrderBy(sprintf('%s."ID"', $table))
+            ->execute();
+        $written = false;
+
+        // read all rows before writing to the same table
+        foreach (iterator_to_array($existing, false) as $row) {
+            $discountID = (int) $row[$list->getLocalKey()];
+            $where = [sprintf('%s."ID"', $table) => (int) $row['ID']];
+
+            if (!isset($links[$discountID])) {
+                SQLDelete::create($table, $where)->execute();
+                $written = true;
+                continue;
+            }
+
+            $link = $links[$discountID];
+            // a second link to the same discount is one too many
+            unset($links[$discountID]);
+
+            // amounts are stored in whole cents
+            if (round((float) $row['DiscountAmount'], 2) === round((float) $link['DiscountAmount'], 2)
+                && (int) $row['DiscountCodeID'] === $link['DiscountCodeID']
+            ) {
+                continue;
+            }
+
+            SQLUpdate::create($table, [
+                '"DiscountAmount"' => $link['DiscountAmount'],
+                '"DiscountCodeID"' => $link['DiscountCodeID']
+            ], $where)->execute();
+            $written = true;
+        }
+
+        if ($written) {
+            Discount::singleton()->flushCache();
+        }
+
+        // what is left is not linked yet
+        foreach ($links as $discountID => $link) {
+            $list->add($discountID, $link);
+        }
     }
 
     /**
@@ -356,9 +431,7 @@ class Calculator
      */
     protected function discountSubtotal(Discount $discount): float
     {
-        return (float) $this->modifier->Discounts()
-            ->filter('ID', $discount->ID)
-            ->sum('DiscountAmount');
+        return round((float) ($this->modifierLinks[(int) $discount->ID]['DiscountAmount'] ?? 0), 2);
     }
 
     /**
